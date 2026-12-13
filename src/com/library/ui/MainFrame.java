@@ -8,12 +8,16 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.JLabel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.List;
 
 /**
@@ -40,6 +44,11 @@ public class MainFrame extends JFrame {
     };
     private final JTable table = new JTable(tableModel);
 
+    private final JTextField searchField = new JTextField(20);
+    private final JButton searchButton = new JButton("Search");
+    private final JButton clearSearchButton = new JButton("Clear");
+    private String activeKeyword = "";
+
     private final JButton addButton = new JButton("Add");
     private final JButton updateButton = new JButton("Update selected");
     private final JButton deleteButton = new JButton("Delete");
@@ -55,12 +64,25 @@ public class MainFrame extends JFrame {
         setLayout(new BorderLayout(8, 8));
         ((JPanel) getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        add(form, BorderLayout.NORTH);
+        add(buildTopPanel(), BorderLayout.NORTH);
         add(buildTablePanel(), BorderLayout.CENTER);
         add(buildButtonPanel(), BorderLayout.SOUTH);
 
         wireEvents();
         refreshTable();
+    }
+
+    private JPanel buildTopPanel() {
+        JPanel searchBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        searchBar.add(new JLabel("Search title or author:"));
+        searchBar.add(searchField);
+        searchBar.add(searchButton);
+        searchBar.add(clearSearchButton);
+
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(form, BorderLayout.CENTER);
+        top.add(searchBar, BorderLayout.SOUTH);
+        return top;
     }
 
     private JScrollPane buildTablePanel() {
@@ -85,6 +107,22 @@ public class MainFrame extends JFrame {
         addButton.addActionListener(e -> addItem());
         updateButton.addActionListener(e -> updateSelectedItem());
         deleteButton.addActionListener(e -> deleteSelectedItem());
+        borrowButton.addActionListener(e -> borrowSelectedItem());
+        returnButton.addActionListener(e -> returnSelectedItem());
+
+        searchButton.addActionListener(e -> search());
+        searchField.addActionListener(e -> search());
+        clearSearchButton.addActionListener(e -> clearSearch());
+
+        // double-click shows the full details of the item
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    showDetails();
+                }
+            }
+        });
 
         // selecting a row copies it into the form so it can be edited
         table.getSelectionModel().addListSelectionListener(e -> {
@@ -103,6 +141,7 @@ public class MainFrame extends JFrame {
         try {
             LibraryItem item = form.buildItem(library.nextId());
             library.add(item);
+            table.clearSelection();
             form.clear();
             refreshTable();
         } catch (IllegalArgumentException ex) {
@@ -138,6 +177,61 @@ public class MainFrame extends JFrame {
         }
     }
 
+    private void borrowSelectedItem() {
+        LibraryItem selected = getSelectedItem(true);
+        if (selected == null) {
+            return;
+        }
+        if (selected.isBorrowed()) {
+            showError("This item is already borrowed by " + selected.getBorrower() + ".");
+            return;
+        }
+        String name = JOptionPane.showInputDialog(this, "Borrower's name:", "Borrow",
+                JOptionPane.QUESTION_MESSAGE);
+        if (name == null) {
+            return; // cancelled
+        }
+        try {
+            selected.borrow(name);
+            refreshTable();
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    private void returnSelectedItem() {
+        LibraryItem selected = getSelectedItem(true);
+        if (selected == null) {
+            return;
+        }
+        try {
+            selected.returnItem();
+            refreshTable();
+        } catch (IllegalStateException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    private void search() {
+        activeKeyword = searchField.getText().trim();
+        refreshTable();
+    }
+
+    private void clearSearch() {
+        searchField.setText("");
+        activeKeyword = "";
+        refreshTable();
+    }
+
+    /** Polymorphism: getDetails() is called through a LibraryItem reference. */
+    private void showDetails() {
+        LibraryItem selected = getSelectedItem(false);
+        if (selected != null) {
+            JOptionPane.showMessageDialog(this, selected.getDetails(), "Item details",
+                    JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
     // ----- helpers -----
 
     /**
@@ -162,12 +256,13 @@ public class MainFrame extends JFrame {
         JOptionPane.showMessageDialog(this, message, "Error", JOptionPane.ERROR_MESSAGE);
     }
 
-    /** Reloads every row of the table from the library. */
+    /** Reloads the table from the library, applying the current search (if any). */
     private void refreshTable() {
-        showItems(library.getAll());
+        showItems(library.search(activeKeyword));
     }
 
     private void showItems(List<LibraryItem> items) {
+        LibraryItem previouslySelected = getSelectedItem(false);
         tableModel.setRowCount(0);
         for (LibraryItem item : items) {
             tableModel.addRow(new Object[]{
@@ -178,6 +273,22 @@ public class MainFrame extends JFrame {
                     item.getStatus(),
                     item.getId()
             });
+        }
+        if (previouslySelected != null) {
+            reselect(previouslySelected.getId());
+        }
+    }
+
+    /** Selects the row of the given item again after the table was reloaded. */
+    private void reselect(int id) {
+        for (int modelRow = 0; modelRow < tableModel.getRowCount(); modelRow++) {
+            if ((Integer) tableModel.getValueAt(modelRow, ID_COLUMN) == id) {
+                int viewRow = table.convertRowIndexToView(modelRow);
+                if (viewRow >= 0) {
+                    table.setRowSelectionInterval(viewRow, viewRow);
+                }
+                return;
+            }
         }
     }
 }
