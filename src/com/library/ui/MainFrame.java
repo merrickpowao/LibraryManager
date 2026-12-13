@@ -2,22 +2,32 @@ package com.library.ui;
 
 import com.library.model.LibraryItem;
 import com.library.service.Library;
+import com.library.service.LibraryFileHandler;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.KeyStroke;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -64,12 +74,36 @@ public class MainFrame extends JFrame {
         setLayout(new BorderLayout(8, 8));
         ((JPanel) getContentPane()).setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
+        setJMenuBar(buildMenuBar());
         add(buildTopPanel(), BorderLayout.NORTH);
         add(buildTablePanel(), BorderLayout.CENTER);
         add(buildButtonPanel(), BorderLayout.SOUTH);
 
         wireEvents();
         refreshTable();
+    }
+
+    private JMenuBar buildMenuBar() {
+        JMenuItem saveItem = new JMenuItem("Save...");
+        saveItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, InputEvent.CTRL_DOWN_MASK));
+        saveItem.addActionListener(e -> saveToFile());
+
+        JMenuItem loadItem = new JMenuItem("Load...");
+        loadItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, InputEvent.CTRL_DOWN_MASK));
+        loadItem.addActionListener(e -> loadFromFile());
+
+        JMenuItem exitItem = new JMenuItem("Exit");
+        exitItem.addActionListener(e -> dispose());
+
+        JMenu fileMenu = new JMenu("File");
+        fileMenu.add(saveItem);
+        fileMenu.add(loadItem);
+        fileMenu.addSeparator();
+        fileMenu.add(exitItem);
+
+        JMenuBar menuBar = new JMenuBar();
+        menuBar.add(fileMenu);
+        return menuBar;
     }
 
     private JPanel buildTopPanel() {
@@ -88,6 +122,7 @@ public class MainFrame extends JFrame {
     private JScrollPane buildTablePanel() {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setRowHeight(24);
+        table.setAutoCreateRowSorter(true); // click a column header to sort
         // the ID lives in the model so rows can be matched to items, but it is not shown
         table.removeColumn(table.getColumnModel().getColumn(ID_COLUMN));
         return new JScrollPane(table);
@@ -229,6 +264,42 @@ public class MainFrame extends JFrame {
         if (selected != null) {
             JOptionPane.showMessageDialog(this, selected.getDetails(), "Item details",
                     JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
+    private void saveToFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("library.csv"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File file = chooser.getSelectedFile();
+        if (file.exists() && JOptionPane.showConfirmDialog(this,
+                file.getName() + " already exists. Overwrite it?", "Confirm overwrite",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            LibraryFileHandler.save(library, file);
+            JOptionPane.showMessageDialog(this, "Saved " + library.size() + " item(s) to " + file.getName() + ".",
+                    "Saved", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException ex) {
+            showError("Could not save the file: " + ex.getMessage());
+        }
+    }
+
+    private void loadFromFile() {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            List<LibraryItem> loaded = LibraryFileHandler.load(chooser.getSelectedFile());
+            library.replaceAll(loaded);
+            form.clear();
+            clearSearch();
+        } catch (IOException | IllegalArgumentException ex) {
+            showError("Could not load the file: " + ex.getMessage());
         }
     }
 
