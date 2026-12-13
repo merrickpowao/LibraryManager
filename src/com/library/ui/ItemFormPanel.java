@@ -61,6 +61,47 @@ public class ItemFormPanel extends JPanel {
         }
     }
 
+    /**
+     * Validates the form and builds an item with the given id.
+     *
+     * @throws IllegalArgumentException with a user-friendly message when the input is invalid
+     */
+    public LibraryItem buildItem(int id) {
+        boolean isBook = TYPE_BOOK.equals(typeCombo.getSelectedItem());
+
+        String title = titleField.getText().trim();
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("Title cannot be empty.");
+        }
+        String creator = authorField.getText().trim();
+        if (creator.isEmpty()) {
+            throw new IllegalArgumentException((isBook ? "Author" : "Publisher") + " cannot be empty.");
+        }
+        int year = parseWholeNumber(yearField.getText(), "Year");
+        if (year < LibraryItem.MIN_YEAR || year > LibraryItem.getMaxYear()) {
+            throw new IllegalArgumentException("Year must be between " + LibraryItem.MIN_YEAR
+                    + " and " + LibraryItem.getMaxYear() + ".");
+        }
+
+        if (isBook) {
+            return new Book(id, title, creator, year, (String) genreCombo.getSelectedItem());
+        }
+        int issue = parseWholeNumber(issueField.getText(), "Issue number");
+        return new Magazine(id, title, creator, year, issue);
+    }
+
+    private static int parseWholeNumber(String text, String fieldName) {
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException(fieldName + " cannot be empty.");
+        }
+        try {
+            return Integer.parseInt(trimmed);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(fieldName + " must be a whole number.");
+        }
+    }
+
     /** Fills the form with the data of an existing item. */
     public void showItem(LibraryItem item) {
         if (item instanceof Magazine) {

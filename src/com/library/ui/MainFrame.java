@@ -6,6 +6,7 @@ import com.library.service.Library;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -58,6 +59,7 @@ public class MainFrame extends JFrame {
         add(buildTablePanel(), BorderLayout.CENTER);
         add(buildButtonPanel(), BorderLayout.SOUTH);
 
+        wireEvents();
         refreshTable();
     }
 
@@ -77,6 +79,87 @@ public class MainFrame extends JFrame {
         panel.add(borrowButton);
         panel.add(returnButton);
         return panel;
+    }
+
+    private void wireEvents() {
+        addButton.addActionListener(e -> addItem());
+        updateButton.addActionListener(e -> updateSelectedItem());
+        deleteButton.addActionListener(e -> deleteSelectedItem());
+
+        // selecting a row copies it into the form so it can be edited
+        table.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                LibraryItem item = getSelectedItem(false);
+                if (item != null) {
+                    form.showItem(item);
+                }
+            }
+        });
+    }
+
+    // ----- actions -----
+
+    private void addItem() {
+        try {
+            LibraryItem item = form.buildItem(library.nextId());
+            library.add(item);
+            form.clear();
+            refreshTable();
+        } catch (IllegalArgumentException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    private void updateSelectedItem() {
+        LibraryItem selected = getSelectedItem(true);
+        if (selected == null) {
+            return;
+        }
+        try {
+            library.update(form.buildItem(selected.getId()));
+            refreshTable();
+        } catch (IllegalArgumentException ex) {
+            showError(ex.getMessage());
+        }
+    }
+
+    private void deleteSelectedItem() {
+        LibraryItem selected = getSelectedItem(true);
+        if (selected == null) {
+            return;
+        }
+        int answer = JOptionPane.showConfirmDialog(this,
+                "Delete \"" + selected.getTitle() + "\"?", "Confirm delete",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (answer == JOptionPane.YES_OPTION) {
+            library.remove(selected.getId());
+            form.clear();
+            refreshTable();
+        }
+    }
+
+    // ----- helpers -----
+
+    /**
+     * Returns the item for the selected row, or null when nothing is selected.
+     *
+     * @param warn show a message when nothing is selected
+     */
+    private LibraryItem getSelectedItem(boolean warn) {
+        int viewRow = table.getSelectedRow();
+        if (viewRow < 0) {
+            if (warn) {
+                showError("Please select an item in the table first.");
+            }
+            return null;
+        }
+        int modelRow = table.convertRowIndexToModel(viewRow);
+        int id = (Integer) tableModel.getValueAt(modelRow, ID_COLUMN);
+        return library.getById(id);
+    }
+
+    private void showError(String message) {
+        JOptionPane.showMessageDialog(this, message, "Error", JOptionPane.ERROR_MESSAGE);
     }
 
     /** Reloads every row of the table from the library. */
